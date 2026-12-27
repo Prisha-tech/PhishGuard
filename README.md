@@ -7,6 +7,7 @@ The application provides an interactive dashboard where users can scan URLs, vie
 
 
 📌 Table of Contents
+
 - Project Overview
 - Objectives
 - Key Features
@@ -25,6 +26,7 @@ The application provides an interactive dashboard where users can scan URLs, vie
 
 
 📖 Project Overview
+
 Phishing is a type of cyberattack in which attackers create deceptive websites or URLs to trick users into revealing sensitive information such as passwords, banking details and personal data.
 
 PhishGuard aims to help users identify potentially malicious URLs through machine learning-based classification.
@@ -38,6 +40,7 @@ In addition to machine learning, PhishGuard includes a rule-based suspicious pat
 
 
 🎯 Project Objectives
+
 - Develop a machine learning-based phishing URL detection system.
 - Identify suspicious URL characteristics.
 - Classify URLs as phishing or legitimate.
@@ -47,6 +50,7 @@ In addition to machine learning, PhishGuard includes a rule-based suspicious pat
 - Implement secure user authentication and account-level data isolation.
 
 ✨ Key Features
+
 1. User Authentication
 - User registration and login.
 - Password hashing.
@@ -90,6 +94,7 @@ Flagged entries take priority if a domain appears in both lists. Domain matching
 - Displays suspicious pattern warnings in recent activity.
 
 🤖 Machine Learning Model
+
 PhishGuard uses the Random Forest Classifier, a supervised ensemble learning algorithm.
 Random Forest builds multiple Decision Trees and combines their predictions to produce a final classification.
 
@@ -104,6 +109,7 @@ UCI Phishing Websites Dataset
 Dataset: https://archive.ics.uci.edu/dataset/327/phishing+websites
 
 Input Features
+
 The model uses 30 features representing URL and website characteristics.
 Examples include:
 Feature                                              Description
@@ -131,6 +137,7 @@ The trained model and supporting feature files are loaded using Joblib.
 - feature_medians.pkl
 
 📊 Model Evaluation
+
 The Random Forest model achieved the following results during held-out dataset evaluation:
 Evaluation Metric                                 Score 
 Accuracy                                          94.02%
@@ -140,6 +147,7 @@ F1-Score                                          94.12%
 ROC-AUC                                           0.9845
 
 Metric Explanation
+
 - Accuracy: Percentage of total predictions that were correct.
 - Precision: Measures how many predicted phishing URLs were actually phishing.
 - Recall: Measures how many actual phishing URLs were correctly identified.
@@ -149,6 +157,7 @@ Metric Explanation
 Important Evaluation Note: The 94.02% accuracy represents the model's performance on a held-out evaluation dataset. It is not a measured guarantee of live URL scanning accuracy. The current live feature extraction calculates 12 URL-related features and uses training-set median values for 18 unavailable website-related features. Some calculated features are approximations.
 
 🏗️ System Architecture
+
 PhishGuard follows a frontend-backend-database architecture.
 1. Frontend: Users enter URLs and view results through the React interface.
 2. Backend: FastAPI validates requests and manages application logic.
@@ -160,6 +169,7 @@ PhishGuard follows a frontend-backend-database architecture.
 8. Response: The backend returns results to the frontend.
 
 🛠️ Technology Stack
+
 Category                                              Technologies 
 Programming Language                                  Python, JavaScript 
 Frontend                                              React.js, Vite 
@@ -273,6 +283,7 @@ http://localhost:5173
 PhishGuard should now be available in your browser.
 
 🔗 API Endpoints
+
 The backend provides the following REST API endpoints:
 
 Method         Endpoint                            Description
@@ -289,6 +300,7 @@ GET            /api/health                         Check backend health
 Authenticated endpoints require a valid JWT Bearer token.
 
 🗄️ Database Design
+
 PhishGuard uses MySQL with three main tables.
 1. users
 Stores registered user information, password hashes, roles and account status.
@@ -315,6 +327,7 @@ Stores:
 User-specific database queries ensure that users can access and manage only their own records.
 
 ⚠️ Limitations
+
 - The current live scanner does not collect all 30 original model features.
 - Eighteen unavailable features are filled using training-set median values.
 - Some URL-based feature calculations are approximations.
@@ -324,6 +337,7 @@ User-specific database queries ensure that users can access and manage only thei
 - The model's dataset evaluation accuracy does not establish real-world live scanning accuracy.
 
 🚀 Future Enhancements
+
 Potential improvements include:
 - More comprehensive webpage and domain feature extraction.
 - Integration with trusted threat intelligence and reputation services.
@@ -334,6 +348,7 @@ Potential improvements include:
 - Safe automated validation of domain reputation without exposing users to suspicious webpages.
 
 ⚖️ Disclaimer
+
 PhishGuard is an academic cybersecurity project developed for educational and research purposes.
 
 Its predictions are preliminary indicators and should not be treated as a definitive security assessment. The application does not guarantee that a website classified as legitimate is safe.
