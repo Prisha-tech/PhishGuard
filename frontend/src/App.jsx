@@ -37,6 +37,7 @@ function App() {
   const [url, setUrl] = useState('')
   const [scanning, setScanning] = useState(false)
   const [message, setMessage] = useState('')
+  const [scanError, setScanError] = useState(false)
   const [result, setResult] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [authUser, setAuthUser] = useState(null)
@@ -306,55 +307,75 @@ useEffect(() => {
 }, [authUser])
 
   // Send URL to the actual Random Forest model
-  const handleScan = async (e) => {
-    e.preventDefault()
+  
+const handleScan = async (e) => {
+  e.preventDefault()
 
-    if (!url.trim()) {
-      setMessage('Please enter a URL to continue.')
-      setResult(null)
-      return
-    }
-
-    setScanning(true)
-    setMessage('')
+  if (!url.trim()) {
+    setMessage('Please enter a URL to continue.')
     setResult(null)
-
-    try {
-      const response = await axios.post(
-        `${API_BASE}/api/scan`,
-        { url: url.trim() },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${sessionStorage.getItem('phishguard_token')}`,
-          },
-          timeout: 30000,
-        }
-      )
-
-      const scanResult = response.data
-
-      setResult(scanResult)
-      setApiStatus('Connected')
-
-      // Refresh database analytics after successful scan
-    await fetchDashboard()
-
-      setMessage('Scan completed successfully.')
-    } catch (error) {
-      const errorMessage =
-        error.response?.data?.detail ||
-        error.message ||
-        'Unable to connect to the backend.'
-
-      setMessage(`Scan failed: ${errorMessage}`)
-      setApiStatus('Disconnected')
-    } finally {
-      setScanning(false)
-    }
+    return
   }
 
-  const totalScans = dashboard.total_scans
+  setScanning(true)
+  setMessage('')
+  setResult(null)
+  setScanError(false)
+
+
+  try {
+    const response = await axios.post(
+      `${API_BASE}/api/scan`,
+      { url: url.trim() },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionStorage.getItem('phishguard_token')}`,
+        },
+        timeout: 30000,
+      }
+    )
+
+    const scanResult = response.data
+
+    setResult(scanResult)
+    setApiStatus('Connected')
+
+    await fetchDashboard()
+
+    setMessage('AI analysis completed successfully.')
+    setScanError(false)
+
+  } catch (error) {
+    console.error('PhishGuard scan error:', error)
+
+    setResult(null)
+    setScanError(true)
+
+    if (error.response?.status === 500) {
+      setMessage(
+        'Analysis could not be completed. No prediction was generated. Please try again.'
+      )
+    } else if (error.response?.status === 401) {
+      setMessage(
+        'Your login session has expired. Please log in again.'
+      )
+    } else if (error.code === 'ECONNABORTED') {
+      setMessage(
+        'Analysis timed out. Please try again.'
+      )
+    } else {
+      setMessage(
+        'Unable to complete the analysis. Please check your connection and try again.'
+      )
+    }
+
+  } finally {
+    setScanning(false)
+  }
+}
+
+const totalScans = dashboard.total_scans
 const phishingCount = dashboard.phishing_scans
 const legitimateCount = dashboard.legitimate_scans
 
@@ -598,18 +619,46 @@ return (
               </div>
             </form>
 
-            {scanning && (
-              <div className="scan-message">
-                <Activity size={17} className="spin-icon" />
-                Analyzing URL with Random Forest...
-              </div>
-            )}
+            
+{scanning && (
+  <motion.div
+    className="ai-analysis-box"
+    initial={{ opacity: 0, y: 10 }}
+    animate={{ opacity: 1, y: 0 }}
+  >
+    <div className="ai-analysis-heading">
+      <div className="ai-pulse-icon">
+        <Radar size={21} />
+      </div>
 
-            {message && !scanning && (
-              <div className="scan-message">
-                {message}
-              </div>
-            )}
+      <div>
+        <strong>AI Threat Analysis in Progress</strong>
+        <p>Random Forest model is analyzing your URL...</p>
+      </div>
+    </div>
+
+    <div className="analysis-progress-track">
+      <div className="analysis-progress-bar" />
+    </div>
+
+    <div className="analysis-steps">
+      <span>URL validation</span>
+      <span>Feature analysis</span>
+      <span>ML prediction</span>
+    </div>
+  </motion.div>
+)}
+
+{message && !scanning && (
+  <div className={`scan-message ${scanError ? 'scan-error' : 'scan-success'}`}>
+    {scanError
+      ? <ShieldAlert size={17} />
+      : <CircleCheck size={17} />
+    }
+
+    <span>{message}</span>
+  </div>
+)}
 
             
 {/* SCAN RESULT */}
@@ -667,11 +716,6 @@ return (
           </strong>
         </div>
 
-        <div className="result-warning">
-          <LockKeyhole size={15} />
-          <span>{result.message}</span>
-        </div>
-
         <p className="chart-footnote">
           Matched saved website: {result.matched_url}
         </p>
@@ -701,11 +745,6 @@ return (
           <span>Features</span>
           <strong>{result.features_used}/30</strong>
         </div>
-
-        <p className="result-warning">
-          <LockKeyhole size={15} />
-          {result.warning}
-        </p>
 
 {result.has_suspicious_indicators && (
   <div className="result-warning">
@@ -1022,15 +1061,6 @@ return (
     <div className="advanced-icon">
       <ShieldCheck size={28} />
     </div>
-  </div>
-
-  <div className="protection-notice">
-    <ShieldAlert size={19} />
-    <span>
-      Your trusted and flagged website lists are saved to your
-      PhishGuard account. Adding a URL here does not automatically
-      block or allow access to a website.
-    </span>
   </div>
 
   <div className="protection-grid">

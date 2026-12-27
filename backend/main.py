@@ -538,17 +538,43 @@ def scan_url(
         # --------------------------------------
         # 4. NO LIST MATCH: RUN RANDOM FOREST
         # --------------------------------------
-
+        print("DEBUG: Starting feature extraction", flush=True)
         input_data, unavailable, calculated = extract_features(url)
+        print("DEBUG: Feature extraction completed", flush=True)
 
+        # Generate the Random Forest prediction
+        print("DEBUG: Starting model prediction", flush=True)
         prediction = int(model.predict(input_data)[0])
+        print("DEBUG: Model prediction completed", flush=True)
 
+        # Calculate prediction probabilities
         probabilities = model.predict_proba(input_data)[0]
+
+        # Get the model's class labels
         classes = list(model.classes_)
 
+        # Calculate phishing probability
         phishing_probability = float(
             probabilities[classes.index(1)]
         )
+
+        # Debug information
+        print("\n========== MODEL DEBUG ==========", flush=True)
+        print("Scanned URL:", url, flush=True)
+        print("Number of trees:", model.n_estimators, flush=True)
+        print(
+            "Calculated features:",
+            input_data.iloc[0][calculated].to_dict(),
+            flush=True
+        )
+        print(
+            "All 30 model inputs:",
+            input_data.iloc[0].to_dict(),
+            flush=True
+        )
+        print("Model classes:", classes, flush=True)
+        print("Model probabilities:", probabilities, flush=True)
+        print("=================================\n", flush=True)
 
         result = (
             "Phishing" if prediction == 1 else "Legitimate"
@@ -597,12 +623,14 @@ def scan_url(
             detail=str(error)
         )
 
-    except Exception:
+    except Exception as error:
         import traceback
 
-        print("\n========== PHISHGUARD ERROR ==========")
+        print("\n========== PHISHGUARD ERROR ==========", flush=True)
+        print("Error type:", type(error).__name__, flush=True)
+        print("Error message:", str(error), flush=True)
         traceback.print_exc()
-        print("=====================================\n")
+        print("=====================================\n", flush=True)
 
         raise HTTPException(
             status_code=500,
@@ -620,8 +648,11 @@ def scan_url(
 # 8. DASHBOARD ANALYTICS API
 # ==========================================
 
+
 @app.get("/api/dashboard/analytics")
-def get_dashboard_analytics():
+def get_dashboard_analytics(
+    current_user: dict = Depends(get_current_user)
+):
 
     connection = None
     cursor = None
@@ -630,7 +661,9 @@ def get_dashboard_analytics():
         connection = get_connection()
         cursor = connection.cursor(dictionary=True)
 
-        # 1. Overall scan statistics
+        user_id = current_user["user_id"]
+
+        # 1. Overall scan statistics for logged-in user
         cursor.execute("""
             SELECT
                 COUNT(*) AS total_scans,
@@ -641,7 +674,8 @@ def get_dashboard_analytics():
                     CASE WHEN prediction = 0 THEN 1 ELSE 0 END
                 ), 0) AS legitimate_scans
             FROM scan_history
-        """)
+            WHERE user_id = %s
+        """, (user_id,))
 
         stats = cursor.fetchone()
 
@@ -655,17 +689,17 @@ def get_dashboard_analytics():
                 SUM(CASE WHEN prediction = 0 THEN 1 ELSE 0 END)
                     AS legitimate_scans
             FROM scan_history
-            WHERE scanned_at >= DATE_SUB(
-                CURDATE(), INTERVAL 6 DAY
-            )
+            WHERE user_id = %s
+              AND scanned_at >= DATE_SUB(
+                  CURDATE(), INTERVAL 6 DAY
+              )
             GROUP BY DATE(scanned_at)
             ORDER BY scan_date ASC
-        """)
+        """, (user_id,))
 
         daily_activity = cursor.fetchall()
 
-
-        # 3. Latest 10 scans
+        # 3. Latest 10 scans for logged-in user
         cursor.execute("""
             SELECT
                 scan_id,
@@ -676,13 +710,14 @@ def get_dashboard_analytics():
                 model_name,
                 scanned_at
             FROM scan_history
+            WHERE user_id = %s
             ORDER BY scanned_at DESC
             LIMIT 10
-        """)
+        """, (user_id,))
 
         recent_scans = cursor.fetchall()
 
-        # Add suspicious pattern information to recent scans
+        # Add suspicious pattern information
         for scan in recent_scans:
 
             suspicious_indicators = detect_suspicious_indicators(
@@ -708,7 +743,7 @@ def get_dashboard_analytics():
             )
 
             scan["scanned_at"] = scan["scanned_at"].isoformat()
-        
+
         for day in daily_activity:
             day["scan_date"] = day["scan_date"].isoformat()
 
@@ -740,251 +775,6 @@ def get_dashboard_analytics():
         raise HTTPException(
             status_code=500,
             detail="Unable to retrieve dashboard analytics."
-        )
-
-    finally:
-        if cursor:
-            cursor.close()
-
-        if connection and connection.is_connected():
-            connection.close()
-
-
-# ==========================================
-# 10. PROTECTION CENTER APIs
-# ==========================================
-
-class ProtectionEntryRequest(BaseModel):
-    url: str
-    entry_type: str
-
-
-def validate_protection_url(url):
-
-    url = url.strip()
-
-    if not url or len(url) > 2048:
-        raise HTTPException(
-            status_code=400,
-            detail="Please enter a valid URL."
-        )
-
-    parsed = urlparse(url)
-
-    if (
-        parsed.scheme.lower() not in ["http", "https"]
-        or not parsed.hostname
-        or parsed.username
-        or parsed.password
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Enter a valid HTTP or HTTPS website URL."
-        )
-
-    return url
-
-
-# ------------------------------------------
-# GET: Fetch user's trusted and flagged URLs
-# ------------------------------------------
-
-@app.get("/api/protection/entries")
-def get_protection_entries(
-    current_user: dict = Depends(get_current_user)
-):
-
-    connection = None
-    cursor = None
-
-    try:
-        connection = get_connection()
-        cursor = connection.cursor(dictionary=True)
-
-        cursor.execute(
-            """
-            SELECT entry_id, url, entry_type, created_at
-            FROM protection_entries
-            WHERE user_id = %s
-            ORDER BY created_at DESC
-            """,
-            (current_user["user_id"],)
-        )
-
-        entries = cursor.fetchall()
-
-        allowlist = []
-        blocklist = []
-
-        for entry in entries:
-
-            item = {
-                "entry_id": entry["entry_id"],
-                "url": entry["url"],
-                "created_at": entry["created_at"].isoformat()
-            }
-
-            if entry["entry_type"] == "allowlist":
-                allowlist.append(item)
-
-            else:
-                blocklist.append(item)
-
-        return {
-            "allowlist": allowlist,
-            "blocklist": blocklist
-        }
-
-    except Exception:
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to retrieve protection entries."
-        )
-
-    finally:
-        if cursor:
-            cursor.close()
-
-        if connection and connection.is_connected():
-            connection.close()
-
-
-# ------------------------------------------
-# POST: Add a trusted or flagged URL
-# ------------------------------------------
-
-@app.post("/api/protection/entries")
-def add_protection_entry(
-    request: ProtectionEntryRequest,
-    current_user: dict = Depends(get_current_user)
-):
-
-    entry_type = request.entry_type.strip().lower()
-
-    if entry_type not in ["allowlist", "blocklist"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Entry type must be allowlist or blocklist."
-        )
-
-    url = validate_protection_url(request.url)
-
-    connection = None
-    cursor = None
-
-    try:
-        connection = get_connection()
-        cursor = connection.cursor(dictionary=True)
-
-        # Check for an existing entry for this user
-        cursor.execute(
-            """
-            SELECT entry_id
-            FROM protection_entries
-            WHERE user_id = %s
-              AND url = %s
-              AND entry_type = %s
-            """,
-            (current_user["user_id"], url, entry_type)
-        )
-
-        existing = cursor.fetchone()
-
-        if existing:
-            raise HTTPException(
-                status_code=409,
-                detail="This URL is already in your list."
-            )
-
-        # Insert the new entry
-        cursor.execute(
-            """
-            INSERT INTO protection_entries
-            (user_id, url, entry_type)
-            VALUES (%s, %s, %s)
-            """,
-            (current_user["user_id"], url, entry_type)
-        )
-
-        connection.commit()
-
-        entry_id = cursor.lastrowid
-
-        return {
-            "message": "Protection entry added successfully.",
-            "entry_id": entry_id,
-            "url": url,
-            "entry_type": entry_type
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        if connection:
-            connection.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to add protection entry."
-        )
-
-    finally:
-        if cursor:
-            cursor.close()
-
-        if connection and connection.is_connected():
-            connection.close()
-
-
-# ------------------------------------------
-# DELETE: Remove a protection entry
-# ------------------------------------------
-
-@app.delete("/api/protection/entries/{entry_id}")
-def delete_protection_entry(
-    entry_id: int,
-    current_user: dict = Depends(get_current_user)
-):
-
-    connection = None
-    cursor = None
-
-    try:
-        connection = get_connection()
-        cursor = connection.cursor()
-
-        cursor.execute(
-            """
-            DELETE FROM protection_entries
-            WHERE entry_id = %s
-              AND user_id = %s
-            """,
-            (entry_id, current_user["user_id"])
-        )
-
-        connection.commit()
-
-        if cursor.rowcount == 0:
-            raise HTTPException(
-                status_code=404,
-                detail="Protection entry not found."
-            )
-
-        return {
-            "message": "Protection entry removed successfully."
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception:
-        if connection:
-            connection.rollback()
-
-        raise HTTPException(
-            status_code=500,
-            detail="Unable to remove protection entry."
         )
 
     finally:

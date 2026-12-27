@@ -5,24 +5,22 @@ __pycache__/
 venv/
 .venv/
 
-# Environment variables and secrets
+# Secrets
 .env
 .env.*
 !.env.example
 
-# Node.js
+# Node
 node_modules/
 dist/
 
-# Editor and operating system
+# Editor
 .vscode/
 .DS_Store
 Thumbs.db
 
-# Logs
+# Logs and local databases
 *.log
-
-# Local databases and backups
 *.db
 *.sqlite
 *.sql
