@@ -72,7 +72,32 @@ app.add_middleware(
 
 class URLRequest(BaseModel):
     url: str
+class ProtectionEntryRequest(BaseModel):
+    url: str
+    entry_type: str
 
+
+def validate_protection_url(url):
+    url = url.strip()
+
+    if not url:
+        raise ValueError("Please enter a URL.")
+
+    if len(url) > 2048:
+        raise ValueError("URL is too long.")
+
+    parsed = urlparse(url)
+
+    if parsed.scheme.lower() not in ["http", "https"]:
+        raise ValueError("URL must start with http:// or https://")
+
+    if not parsed.hostname:
+        raise ValueError("Please enter a valid website URL.")
+
+    if parsed.username or parsed.password:
+        raise ValueError("URLs containing embedded credentials are not supported.")
+
+    return url
 
 # ==========================================
 # 4. URL NORMALIZATION
@@ -776,6 +801,168 @@ def get_dashboard_analytics(
             status_code=500,
             detail="Unable to retrieve dashboard analytics."
         )
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        if connection and connection.is_connected():
+            connection.close()
+
+# ==========================================
+# 9. PROTECTION CENTER APIs
+# ==========================================
+
+
+@app.get("/api/protection/entries")
+def get_protection_entries(
+    current_user: dict = Depends(get_current_user)
+):
+    connection = None
+    cursor = None
+
+    try:
+        connection = get_connection()
+        cursor = connection.cursor(dictionary=True)
+
+        cursor.execute(
+            """
+            SELECT entry_id, url, entry_type, created_at
+            FROM protection_entries
+            WHERE user_id = %s
+            ORDER BY created_at DESC
+            """,
+            (current_user["user_id"],)
+        )
+
+        entries = cursor.fetchall()
+
+        for entry in entries:
+            if entry["created_at"]:
+                entry["created_at"] = entry["created_at"].isoformat()
+
+        allowlist = [
+            entry for entry in entries
+            if entry["entry_type"] == "allowlist"
+        ]
+
+        blocklist = [
+            entry for entry in entries
+            if entry["entry_type"] == "blocklist"
+        ]
+
+        return {
+            "allowlist": allowlist,
+            "blocklist": blocklist
+        }
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        if connection and connection.is_connected():
+            connection.close()
+
+
+@app.post("/api/protection/entries")
+def add_protection_entry(
+    request: ProtectionEntryRequest,
+    current_user: dict = Depends(get_current_user)
+):
+    connection = None
+    cursor = None
+
+    try:
+        url = validate_protection_url(request.url)
+        entry_type = request.entry_type.strip().lower()
+
+        if entry_type not in ["allowlist", "blocklist"]:
+            raise HTTPException(
+                status_code=400,
+                detail="Entry type must be allowlist or blocklist."
+            )
+
+        connection = get_connection()
+        cursor = connection.cursor(dictionary=True)
+
+        cursor.execute(
+            """
+            SELECT entry_id
+            FROM protection_entries
+            WHERE user_id = %s
+              AND url = %s
+              AND entry_type = %s
+            """,
+            (current_user["user_id"], url, entry_type)
+        )
+
+        existing_entry = cursor.fetchone()
+
+        if existing_entry:
+            raise HTTPException(
+                status_code=409,
+                detail="This website is already in your list."
+            )
+
+        cursor.execute(
+            """
+            INSERT INTO protection_entries
+            (user_id, url, entry_type)
+            VALUES (%s, %s, %s)
+            """,
+            (current_user["user_id"], url, entry_type)
+        )
+
+        connection.commit()
+
+        return {
+            "message": "Website added successfully.",
+            "entry_id": cursor.lastrowid,
+            "url": url,
+            "entry_type": entry_type
+        }
+
+    finally:
+        if cursor:
+            cursor.close()
+
+        if connection and connection.is_connected():
+            connection.close()
+
+
+@app.delete("/api/protection/entries/{entry_id}")
+def delete_protection_entry(
+    entry_id: int,
+    current_user: dict = Depends(get_current_user)
+):
+    connection = None
+    cursor = None
+
+    try:
+        connection = get_connection()
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            DELETE FROM protection_entries
+            WHERE entry_id = %s
+              AND user_id = %s
+            """,
+            (entry_id, current_user["user_id"])
+        )
+
+        connection.commit()
+
+        if cursor.rowcount == 0:
+            raise HTTPException(
+                status_code=404,
+                detail="Protection entry not found."
+            )
+
+        return {
+            "message": "Website removed successfully.",
+            "entry_id": entry_id
+        }
 
     finally:
         if cursor:
