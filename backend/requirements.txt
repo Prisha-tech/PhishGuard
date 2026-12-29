@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+mysql-connector-python
+python-dotenv
+scikit-learn==1.6.1
+pandas
+numpy
+joblib
+tldextract
+python-jose[cryptography]
+pwdlib[argon2]
