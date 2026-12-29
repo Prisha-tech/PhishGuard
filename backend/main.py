@@ -405,13 +405,49 @@ def home():
     }
 
 
+
 @app.get("/api/health")
 def health():
-    return {
-        "status": "healthy",
-        "model": type(model).__name__,
-        "features": len(feature_names)
-    }
+    connection = None
+
+    try:
+        connection = get_connection()
+        cursor = connection.cursor()
+
+        cursor.execute("SELECT DATABASE()")
+        database_name = cursor.fetchone()[0]
+
+        cursor.execute("SELECT COUNT(*) FROM users")
+        users_count = cursor.fetchone()[0]
+
+        cursor.execute("SELECT COUNT(*) FROM scan_history")
+        scans_count = cursor.fetchone()[0]
+
+        cursor.execute("SELECT COUNT(*) FROM protection_entries")
+        protection_count = cursor.fetchone()[0]
+
+        cursor.close()
+
+        return {
+            "status": "healthy",
+            "model": type(model).__name__,
+            "features": len(feature_names),
+            "database": database_name,
+            "users": users_count,
+            "scans": scans_count,
+            "protection_entries": protection_count
+        }
+
+    except Exception as error:
+        return {
+            "status": "error",
+            "message": str(error)
+        }
+
+    finally:
+        if connection and connection.is_connected():
+            connection.close()
+
 
 
 # ==========================================
