@@ -31,7 +31,7 @@ import './App.css'
 import Auth from './Auth'
 
 // Backend API address
-const API_BASE = 'http://127.0.0.1:8000'
+const API_BASE = 'https://phishguard-production-74b7f143.up.railway.app'
 
 function App() {
   const [url, setUrl] = useState('')
