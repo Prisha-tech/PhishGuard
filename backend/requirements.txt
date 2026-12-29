@@ -9,3 +9,4 @@ joblib
 tldextract
 python-jose[cryptography]
 pwdlib[argon2]
+PyJWT
