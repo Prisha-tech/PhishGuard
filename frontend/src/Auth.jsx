@@ -11,7 +11,7 @@ import {
   LogIn,
 } from 'lucide-react'
 
-const API_BASE = 'http://127.0.0.1:8000'
+const API_BASE = 'https://phishguard-production-74b7f143.up.railway.app'
 
 function Auth({ onAuthenticated }) {
   const [isRegister, setIsRegister] = useState(false)
